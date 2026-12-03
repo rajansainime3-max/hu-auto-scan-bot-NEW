@@ -183,25 +183,6 @@ class AutoTapAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun setNodeTextReliably(node: AccessibilityNodeInfo, text: String): Boolean {
-        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-            }
-            return true
-        }
-        return try {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("hu_bot", text))
-            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        } catch (_: Exception) {
-            false
-        }
-    }
 
     fun fillBoxHuScan(boxNo: String, fallbackBoxX: Float, fallbackBoxY: Float, onDone: (Boolean, String) -> Unit) {
         if (boxNo.isBlank()) {
