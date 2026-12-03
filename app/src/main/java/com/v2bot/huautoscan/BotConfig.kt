@@ -22,6 +22,8 @@ object BotConfig {
     private const val KEY_EAN_Y = "ean_target_y"
     private const val KEY_SAVE_X = "save_target_x"
     private const val KEY_SAVE_Y = "save_target_y"
+    private const val KEY_BOX_X = "box_target_x"
+    private const val KEY_BOX_Y = "box_target_y"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -134,6 +136,15 @@ object BotConfig {
 
     fun setEanPos(context: Context, x: Int, y: Int) {
         prefs(context).edit().putInt(KEY_EAN_X, x).putInt(KEY_EAN_Y, y).apply()
+    }
+
+    fun getBoxPos(context: Context, defaultX: Int, defaultY: Int): Pair<Int, Int> {
+        val p = prefs(context)
+        return Pair(p.getInt(KEY_BOX_X, defaultX), p.getInt(KEY_BOX_Y, defaultY))
+    }
+
+    fun setBoxPos(context: Context, x: Int, y: Int) {
+        prefs(context).edit().putInt(KEY_BOX_X, x).putInt(KEY_BOX_Y, y).apply()
     }
 
     fun getSavePos(context: Context, defaultX: Int, defaultY: Int): Pair<Int, Int> {

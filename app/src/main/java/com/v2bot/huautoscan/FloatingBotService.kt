@@ -58,6 +58,9 @@ class FloatingBotService : Service() {
     private var eanTargetView: View? = null
     private var eanTargetParams: WindowManager.LayoutParams? = null
 
+    private var boxTargetView: View? = null
+    private var boxTargetParams: WindowManager.LayoutParams? = null
+
     private var saveTargetView: View? = null
     private var saveTargetParams: WindowManager.LayoutParams? = null
 
@@ -70,6 +73,8 @@ class FloatingBotService : Service() {
     private var targetsHidden: Boolean = false
     private var lockedEanX: Float = 0f
     private var lockedEanY: Float = 0f
+    private var lockedBoxX: Float = 0f
+    private var lockedBoxY: Float = 0f
     private var lockedSaveX: Float = 0f
     private var lockedSaveY: Float = 0f
 
@@ -115,6 +120,7 @@ class FloatingBotService : Service() {
         AutoTapAccessibilityService.onEmergencyStopRequested = null
         removeOverlayView(controlView)
         removeOverlayView(eanTargetView)
+        removeOverlayView(boxTargetView)
         removeOverlayView(saveTargetView)
         try {
             toneGenerator?.release()
@@ -179,6 +185,30 @@ class FloatingBotService : Service() {
             BotConfig.setEanPos(this, x, y)
         }
         windowManager.addView(eanTargetView, eanTargetParams)
+
+        val defaultBoxX = (dm.widthPixels * 0.56f).toInt()
+        val defaultBoxY = (dm.heightPixels * 0.30f).toInt()
+        val (boxX, boxY) = BotConfig.getBoxPos(this, defaultBoxX, defaultBoxY)
+
+        boxTargetView = inflater.inflate(R.layout.overlay_target, null).apply {
+            findViewById<TextView>(R.id.tvTargetLabel).text = "BOX"
+            findViewById<FrameLayout>(R.id.targetCircle).setBackgroundResource(R.drawable.bg_target_box)
+        }
+        boxTargetParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = boxX
+            y = boxY
+        }
+        makeDraggable(boxTargetView!!, boxTargetParams!!) { x, y ->
+            BotConfig.setBoxPos(this, x, y)
+        }
+        windowManager.addView(boxTargetView, boxTargetParams)
 
         val defaultSaveX = (dm.widthPixels * 0.72f).toInt()
         val defaultSaveY = (dm.heightPixels * 0.56f).toInt()
@@ -287,6 +317,9 @@ class FloatingBotService : Service() {
         val (ex, ey) = getCenterOnScreen(eanTargetView, eanTargetParams)
         lockedEanX = ex
         lockedEanY = ey
+        val (bx, by) = getCenterOnScreen(boxTargetView, boxTargetParams)
+        lockedBoxX = bx
+        lockedBoxY = by
         val (sx, sy) = getCenterOnScreen(saveTargetView, saveTargetParams)
         lockedSaveX = sx
         lockedSaveY = sy
@@ -297,10 +330,12 @@ class FloatingBotService : Service() {
         val showSave = BotConfig.isAutoSave(this)
 
         // Hide targets completely (View.GONE) while running so Realme/ColorOS/MIUI never blocks tap gestures
+        boxTargetView?.visibility = if (targetsHidden || isRunning) View.GONE else View.VISIBLE
         eanTargetView?.visibility = if (targetsHidden || isRunning) View.GONE else View.VISIBLE
         saveTargetView?.visibility = if (targetsHidden || isRunning || !showSave) View.GONE else View.VISIBLE
         btnToggleTargets.text = if (targetsHidden) "Show Targets" else "Hide Targets"
 
+        setTargetTouchPassThrough(boxTargetView, boxTargetParams, passThrough = isRunning)
         setTargetTouchPassThrough(eanTargetView, eanTargetParams, passThrough = isRunning)
         setTargetTouchPassThrough(saveTargetView, saveTargetParams, passThrough = isRunning)
     }
@@ -402,15 +437,19 @@ class FloatingBotService : Service() {
         svc?.selectPoNumberIfNeeded(poNo) {
             handler.postDelayed({
                 if (state != BotState.RUNNING) return@postDelayed
-                val boxOk = if (boxNo.isNotBlank()) svc.fillBoxHuScan(boxNo) else true
-                tvStatus.text = if (boxOk) "Box $boxNo OK" else "Box $boxNo not found"
-                handler.postDelayed({
-                    if (state != BotState.RUNNING) return@postDelayed
-                    svc.ensureMixArticleState(BotConfig.isMixArticle(this))
-                    tvStatus.text = "Starting Art 1/${articleQueue.size}..."
-                    scheduleNextTap(500L)
-                }, 400L)
-            }, 550L)
+                svc.fillBoxHuScan(boxNo, lockedBoxX, lockedBoxY) { _, msg ->
+                    handler.post {
+                        if (state != BotState.RUNNING) return@post
+                        tvStatus.text = msg
+                        handler.postDelayed({
+                            if (state != BotState.RUNNING) return@postDelayed
+                            svc.ensureMixArticleState(BotConfig.isMixArticle(this))
+                            tvStatus.text = "Starting Art 1/${articleQueue.size}..."
+                            scheduleNextTap(500L)
+                        }, 550L)
+                    }
+                }
+            }, 500L)
         }
     }
 

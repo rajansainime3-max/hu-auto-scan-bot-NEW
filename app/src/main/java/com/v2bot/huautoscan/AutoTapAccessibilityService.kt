@@ -183,9 +183,36 @@ class AutoTapAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun fillBoxHuScan(boxNo: String): Boolean {
-        if (boxNo.isBlank()) return false
-        val root = rootInActiveWindow ?: return false
+    private fun setNodeTextReliably(node: AccessibilityNodeInfo, text: String): Boolean {
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }
+            return true
+        }
+        return try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("hu_bot", text))
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun fillBoxHuScan(boxNo: String, fallbackBoxX: Float, fallbackBoxY: Float, onDone: (Boolean, String) -> Unit) {
+        if (boxNo.isBlank()) {
+            onDone(true, "No HU")
+            return
+        }
+        val root = rootInActiveWindow
+        if (root == null) {
+            onDone(false, "No Window")
+            return
+        }
         try {
             val allNodes = mutableListOf<AccessibilityNodeInfo>()
             collectNodes(root, allNodes)
@@ -193,8 +220,8 @@ class AutoTapAccessibilityService : AccessibilityService() {
             var edit = findEditTextForLabel(allNodes, "BOX/HU SCAN")
                 ?: findEditTextForLabel(allNodes, "BOX/HU")
                 ?: findEditTextForLabel(allNodes, "HU SCAN")
+                ?: findEditTextForLabel(allNodes, "BOX NO")
 
-            // Fallback: pick the EditText directly above EAN SCAN EditText
             if (edit == null) {
                 val eanEdit = findEditTextForLabel(allNodes, "EAN SCAN")
                 if (eanEdit != null) {
@@ -217,12 +244,51 @@ class AutoTapAccessibilityService : AccessibilityService() {
                 }
             }
 
-            if (edit != null) {
-                return setNodeTextReliably(edit, boxNo)
+            // Try direct setText first
+            if (edit != null && setNodeTextReliably(edit, boxNo)) {
+                onDone(true, "Box $boxNo OK")
+                return
             }
+
+            // Tap exact box coordinates (either found edit bounds or user-placed Blue BOX target), wait 250ms, set text on focused node
+            val tapX: Float
+            val tapY: Float
+            if (edit != null) {
+                val r = Rect()
+                edit.getBoundsInScreen(r)
+                tapX = r.centerX().toFloat()
+                tapY = r.centerY().toFloat()
+            } else {
+                tapX = fallbackBoxX
+                tapY = fallbackBoxY
+            }
+
+            performTap(tapX, tapY) {
+                Handler(Looper.getMainLooper()).postDelayed({
+                    var ok = false
+                    val newRoot = rootInActiveWindow
+                    if (newRoot != null) {
+                        val focused = newRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                        if (focused != null) {
+                            ok = setNodeTextReliably(focused, boxNo)
+                        }
+                        if (!ok) {
+                            val nodes2 = mutableListOf<AccessibilityNodeInfo>()
+                            collectNodes(newRoot, nodes2)
+                            val retryEdit = findEditTextForLabel(nodes2, "BOX/HU SCAN")
+                                ?: findEditTextForLabel(nodes2, "BOX/HU")
+                            if (retryEdit != null) {
+                                ok = setNodeTextReliably(retryEdit, boxNo)
+                            }
+                        }
+                    }
+                    onDone(ok, if (ok) "Box $boxNo OK" else "Box Tap Fail")
+                }, 280L)
+            }
+            return
         } catch (_: Exception) {
         }
-        return false
+        onDone(false, "Box Error")
     }
 
     fun ensureMixArticleState(shouldBeChecked: Boolean) {
