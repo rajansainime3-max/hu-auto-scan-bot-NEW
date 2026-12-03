@@ -44,6 +44,7 @@ object PcSyncClient {
                 val qtys = mutableListOf<Int>()
                 val lbls = mutableListOf<String>()
                 val bcs = mutableListOf<String>()
+                val designs = mutableSetOf<String>()
                 if (items != null) {
                     for (i in 0 until items.length()) {
                         val obj = items.getJSONObject(i)
@@ -52,6 +53,10 @@ object PcSyncClient {
                             qtys.add(q)
                             lbls.add(obj.optString("label", "Art ${i + 1}"))
                             bcs.add(obj.optString("barcode", ""))
+                            val dNo = obj.optString("design_no", "").ifBlank {
+                                obj.optString("label", "").substringBefore("|").trim()
+                            }
+                            if (dNo.isNotBlank()) designs.add(dNo.uppercase())
                         }
                     }
                 }
@@ -65,6 +70,7 @@ object PcSyncClient {
                     val boxNo = json.optString("box_no", "")
                     BotConfig.setPoNo(context, poNo)
                     BotConfig.setBoxNo(context, boxNo)
+                    BotConfig.setMixArticle(context, designs.size > 1)
                     onComplete(PullResult(true, qtys, lbls, bcs, "Synced ${qtys.size} Art (${qtys.sum()} pcs) | Box: $boxNo"))
                 }
             } catch (e: Exception) {

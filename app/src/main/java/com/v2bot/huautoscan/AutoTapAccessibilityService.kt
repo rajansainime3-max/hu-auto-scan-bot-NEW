@@ -7,6 +7,7 @@ import android.content.Context
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -167,6 +168,9 @@ class AutoTapAccessibilityService : AccessibilityService() {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
         if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            }
             return true
         }
         // Fallback: Clipboard + ACTION_PASTE
@@ -201,7 +205,7 @@ class AutoTapAccessibilityService : AccessibilityService() {
                         if (!(n.isEditable || cls.contains("EditText", ignoreCase = true))) return@filter false
                         val r = Rect()
                         n.getBoundsInScreen(r)
-                        !r.isEmpty && r.bottom <= eanRect.top + 10
+                        !r.isEmpty && r.centerY() < eanRect.top
                     }.sortedBy { n ->
                         val r = Rect()
                         n.getBoundsInScreen(r)

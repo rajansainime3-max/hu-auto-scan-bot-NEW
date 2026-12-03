@@ -406,7 +406,7 @@ class FloatingBotService : Service() {
                 tvStatus.text = if (boxOk) "Box $boxNo OK" else "Box $boxNo not found"
                 handler.postDelayed({
                     if (state != BotState.RUNNING) return@postDelayed
-                    svc.ensureMixArticleState(articleQueue.size > 1)
+                    svc.ensureMixArticleState(BotConfig.isMixArticle(this))
                     tvStatus.text = "Starting Art 1/${articleQueue.size}..."
                     scheduleNextTap(500L)
                 }, 400L)
